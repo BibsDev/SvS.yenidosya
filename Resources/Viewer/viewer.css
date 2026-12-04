@@ -1,0 +1,89 @@
+:root {
+  --toc-width: 250px;
+  --bg: #ffffff;
+  --sidebar-bg: #f6f8fa;
+  --border: #d1d9e0;
+  --muted: #59636e;
+  --accent: #0969da;
+  --active-bg: rgba(9, 105, 218, 0.1);
+}
+:root[data-theme="dark"] {
+  --bg: #0d1117;
+  --sidebar-bg: #010409;
+  --border: #3d444d;
+  --muted: #9198a1;
+  --accent: #4493f8;
+  --active-bg: rgba(68, 147, 248, 0.15);
+}
+
+html, body { margin: 0; padding: 0; background: var(--bg); }
+body { display: flex; min-height: 100vh; }
+
+#toc {
+  position: sticky; top: 0; align-self: flex-start;
+  width: var(--toc-width); height: 100vh; overflow-y: auto; flex-shrink: 0;
+  box-sizing: border-box; padding: 18px 10px 24px 14px;
+  background: var(--sidebar-bg); border-right: 1px solid var(--border);
+  font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+body.no-toc #toc { display: none; }
+.toc-title { font-weight: 600; color: var(--muted); text-transform: uppercase; font-size: 11px; letter-spacing: .04em; margin: 0 0 8px 6px; }
+#toc ul { list-style: none; margin: 0; padding: 0; }
+#toc li a {
+  display: block; padding: 3px 6px; border-radius: 6px; color: inherit; text-decoration: none;
+  color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+#toc li a:hover { color: var(--accent); background: var(--active-bg); }
+#toc li a.active { color: var(--accent); background: var(--active-bg); font-weight: 600; }
+#toc li.l1 a { color: inherit; font-weight: 600; }
+#toc li.l2 { padding-left: 10px; } #toc li.l3 { padding-left: 20px; }
+#toc li.l4 { padding-left: 30px; } #toc li.l5, #toc li.l6 { padding-left: 40px; }
+:root[data-theme="dark"] #toc { color: #f0f6fc; }
+
+#main { flex: 1; min-width: 0; }
+.markdown-body { box-sizing: border-box; max-width: 920px; margin: 0 auto; padding: 36px 44px 80px; }
+@media (max-width: 720px) { .markdown-body { padding: 20px 18px 60px; } }
+
+/* Başlık bağlantı simgesi */
+.markdown-body .heading-anchor { opacity: 0; margin-left: 6px; font-weight: 400; text-decoration: none; color: var(--muted); }
+.markdown-body h1:hover .heading-anchor, .markdown-body h2:hover .heading-anchor,
+.markdown-body h3:hover .heading-anchor, .markdown-body h4:hover .heading-anchor { opacity: 1; }
+
+/* Kod blokları: dil etiketi + kopyala düğmesi */
+.markdown-body .code-wrap { position: relative; }
+.markdown-body .code-tools {
+  position: absolute; top: 6px; right: 6px; display: flex; gap: 6px; align-items: center;
+  opacity: 0; transition: opacity .15s;
+}
+.markdown-body .code-wrap:hover .code-tools { opacity: 1; }
+.markdown-body .code-lang { font: 11px -apple-system, sans-serif; color: var(--muted); }
+.markdown-body .copy-btn {
+  font: 12px -apple-system, sans-serif; padding: 3px 8px; border-radius: 6px; cursor: pointer;
+  border: 1px solid var(--border); background: var(--bg); color: var(--muted);
+}
+.markdown-body .copy-btn:hover { color: var(--accent); }
+
+/* Ön bilgi (YAML front matter) */
+#frontmatter { max-width: 920px; margin: 24px auto 0; padding: 0 44px; box-sizing: border-box;
+  font: 12px/1.5 -apple-system, sans-serif; color: var(--muted); }
+#frontmatter table { border-collapse: collapse; width: 100%; border: 1px solid var(--border); border-radius: 6px; }
+#frontmatter td { padding: 4px 10px; border-top: 1px solid var(--border); vertical-align: top; }
+#frontmatter tr:first-child td { border-top: 0; }
+#frontmatter td.k { font-weight: 600; white-space: nowrap; width: 1%; }
+
+/* Matematik ve diyagramlar */
+.markdown-body eqn { display: inline; }
+.markdown-body section > eqn { display: block; overflow-x: auto; text-align: center; margin: 1em 0; }
+.markdown-body section.eqno { display: flex; align-items: center; }
+.markdown-body section.eqno > eqn { flex: 1; }
+.markdown-body pre.mermaid { background: transparent; text-align: center; }
+.markdown-body .mermaid-error { color: #cf222e; font: 12px ui-monospace, monospace; white-space: pre-wrap; }
+
+/* Arama vurgusu */
+.markdown-body .task-list-item input { margin-right: .4em; }
+
+@media print {
+  #toc { display: none !important; }
+  .markdown-body { max-width: none; padding: 0; }
+  .code-tools, .heading-anchor { display: none !important; }
+}

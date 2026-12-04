@@ -30,6 +30,7 @@ final class FinderSync: FIFinderSync {
             dirs.formUnion(vols)
         }
         FIFinderSyncController.default().directoryURLs = dirs
+        Self.startUpdateChecks()
     }
 
     // MARK: Menü
@@ -78,6 +79,20 @@ final class FinderSync: FIFinderSync {
         hidden.image = Self.symbol(shown ? "eye.slash" : "eye")
 
         let menu = NSMenu(title: "")
+        if let v = Self.availableUpdate {
+            let up = NSMenuItem(title: "Yeni sürüm \(v) var — Güncelle…", action: #selector(showUpdate(_:)), keyEquivalent: "")
+            up.target = self
+            up.image = Self.symbol("arrow.down.circle")
+            menu.addItem(up)
+            menu.addItem(.separator())
+        }
+        if menuKind == .contextualMenuForItems, Self.selectedMarkdown().count > 0 {
+            let mdItem = NSMenuItem(title: "Markdown ile Görüntüle", action: #selector(viewMarkdown(_:)), keyEquivalent: "")
+            mdItem.target = self
+            mdItem.image = Self.symbol("doc.richtext")
+            menu.addItem(mdItem)
+            menu.addItem(.separator())
+        }
         menu.addItem(root)
         menu.addItem(.separator())
         let goTo = NSMenuItem(title: "Adrese Git…", action: #selector(goToAddress(_:)), keyEquivalent: "")
@@ -152,6 +167,77 @@ final class FinderSync: FIFinderSync {
         NSWorkspace.shared.open([folder], withApplicationAt: terminal, configuration: cfg) { _, error in
             if let error { NSLog("SvS.yenidosya: Terminal açılamadı: \(error)") }
         }
+    }
+
+    // MARK: Markdown görüntüleyici
+
+    static let markdownExtensions: Set<String> = ["md", "markdown", "mdown", "mkd", "mkdn", "mdx"]
+
+    static func selectedMarkdown() -> [URL] {
+        (FIFinderSyncController.default().selectedItemURLs() ?? [])
+            .filter { markdownExtensions.contains($0.pathExtension.lowercased()) }
+    }
+
+    /// Ana uygulama (…/SvS.yenidosya.app); uzantı Contents/PlugIns içinde.
+    static var mainAppURL: URL {
+        Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    }
+
+    @objc func viewMarkdown(_ sender: NSMenuItem) {
+        let files = Self.selectedMarkdown()
+        guard !files.isEmpty else { return }
+        let cfg = NSWorkspace.OpenConfiguration()
+        cfg.activates = true
+        NSWorkspace.shared.open(files, withApplicationAt: Self.mainAppURL, configuration: cfg) { _, error in
+            if let error { NSLog("SvS.yenidosya: Markdown açılamadı: \(error)") }
+        }
+    }
+
+    // MARK: Güncelleme
+
+    /// GitHub'daki sürüm kurulu olandan yeniyse burada tutulur (menüde gösterilir).
+    static var availableUpdate: String?
+    private static var updateTimer: Timer?
+
+    static func startUpdateChecks() {
+        guard updateTimer == nil else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20) { checkForUpdate() }
+        updateTimer = Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { _ in checkForUpdate() }
+    }
+
+    static func checkForUpdate() {
+        let url = URL(string: "https://raw.githubusercontent.com/BibsDev/SvS.yenidosya/main/Resources/App-Info.plist")!
+        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
+        req.setValue("SvS-Updater", forHTTPHeaderField: "User-Agent")
+        URLSession.shared.dataTask(with: req) { data, resp, _ in
+            guard let data, (resp as? HTTPURLResponse)?.statusCode == 200,
+                  let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+                  let latest = plist["CFBundleShortVersionString"] as? String else { return }
+            let current = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
+            DispatchQueue.main.async {
+                guard compareVersions(latest, current) > 0 else { availableUpdate = nil; return }
+                availableUpdate = latest
+                // Her yeni sürüm için bir kez uyar: ana uygulamanın güncelleme penceresini aç.
+                let key = "SvSUpdateNotified"
+                if UserDefaults.standard.string(forKey: key) != latest {
+                    UserDefaults.standard.set(latest, forKey: key)
+                    NSWorkspace.shared.open(URL(string: "svs-yenidosya://update")!)
+                }
+            }
+        }.resume()
+    }
+
+    static func compareVersions(_ a: String, _ b: String) -> Int {
+        let pa = a.split(separator: ".").map { Int($0) ?? 0 }, pb = b.split(separator: ".").map { Int($0) ?? 0 }
+        for i in 0..<max(pa.count, pb.count) {
+            let x = i < pa.count ? pa[i] : 0, y = i < pb.count ? pb[i] : 0
+            if x != y { return x > y ? 1 : -1 }
+        }
+        return 0
+    }
+
+    @objc func showUpdate(_ sender: NSMenuItem) {
+        NSWorkspace.shared.open(URL(string: "svs-yenidosya://update")!)
     }
 
     // MARK: Adrese git

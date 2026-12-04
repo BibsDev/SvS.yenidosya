@@ -21,7 +21,10 @@ swiftc -O -swift-version 5 -module-name FinderExtension -parse-as-library -appli
 # Ana uygulama
 cp Resources/App-Info.plist "$APP/Contents/Info.plist"
 [ -f Resources/AppIcon.icns ] && cp Resources/AppIcon.icns "$APP/Contents/Resources/"
-swiftc -O -swift-version 5 -parse-as-library App/App.swift -framework FinderSync -o "$APP/Contents/MacOS/SvS.yenidosya"
+swiftc -O -swift-version 5 -parse-as-library App/App.swift App/MarkdownWindow.swift App/Updater.swift \
+  -framework FinderSync -framework WebKit -o "$APP/Contents/MacOS/SvS.yenidosya"
+# Markdown görüntüleyici (HTML/JS/CSS + kütüphaneler)
+cp -R Resources/Viewer "$APP/Contents/Resources/Viewer"
 
 # Gizli dosyalar yardımcısı (sandbox dışı; Finder ayarını değiştirip Finder'ı yeniden başlatır)
 HLP="$APP/Contents/Helpers/GizliDosyalar.app"
