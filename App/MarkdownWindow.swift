@@ -11,6 +11,33 @@ private final class WeakHandler: NSObject, WKScriptMessageHandler {
     }
 }
 
+/// Pencereye bırakılan dosyaları WKWebView'in kendisi açmasın (görüntüleyici sayfası kaybolurdu);
+/// bunun yerine görüntüleyicide açılsın.
+final class DropWebView: WKWebView {
+    var onDropFiles: (([URL]) -> Void)?
+
+    private func files(_ info: NSDraggingInfo) -> [URL] {
+        let urls = info.draggingPasteboard.readObjects(forClasses: [NSURL.self],
+                                                       options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        return urls.filter { MarkdownWindowController.canOpen($0) }
+    }
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        files(sender).isEmpty ? super.draggingEntered(sender) : .copy
+    }
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        files(sender).isEmpty ? super.draggingUpdated(sender) : .copy
+    }
+    override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        files(sender).isEmpty ? super.prepareForDragOperation(sender) : true
+    }
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        let urls = files(sender)
+        guard !urls.isEmpty else { return super.performDragOperation(sender) }
+        onDropFiles?(urls)
+        return true
+    }
+}
+
 /// Bir Markdown dosyasını gösteren pencere: GitHub görünümü, içindekiler, kod renklendirme,
 /// matematik (KaTeX), Mermaid diyagramları, canlı yenileme, arama, yakınlaştırma, PDF/HTML.
 final class MarkdownWindowController: NSWindowController, NSWindowDelegate, WKNavigationDelegate,
@@ -18,7 +45,8 @@ final class MarkdownWindowController: NSWindowController, NSWindowDelegate, WKNa
     static var open: [MarkdownWindowController] = []
 
     let fileURL: URL
-    private let webView: WKWebView
+    private let webView: DropWebView
+    private let viewerURL = Bundle.main.url(forResource: "viewer", withExtension: "html", subdirectory: "Viewer")
     private var ready = false
     private var watcher: DispatchSourceFileSystemObject?
     private var reloadPending = false
@@ -35,6 +63,16 @@ final class MarkdownWindowController: NSWindowController, NSWindowDelegate, WKNa
     private var zoom: Double {
         get { UserDefaults.standard.object(forKey: "mdZoom") as? Double ?? 1.0 }
         set { UserDefaults.standard.set(newValue, forKey: "mdZoom") }
+    }
+
+    static let textExtensions: Set<String> = ["md", "markdown", "mdown", "mkd", "mkdn", "mdx", "txt", "text"]
+
+    /// Görüntüleyicide açılabilecek dosya mı? (Markdown ya da düz metin)
+    static func canOpen(_ url: URL) -> Bool {
+        guard url.isFileURL, !url.hasDirectoryPath else { return false }
+        if textExtensions.contains(url.pathExtension.lowercased()) { return true }
+        if let t = UTType(filenameExtension: url.pathExtension) { return t.conforms(to: .plainText) && !t.conforms(to: .sourceCode) }
+        return false
     }
 
     /// Dosya zaten açıksa o pencereyi öne getirir.
@@ -54,7 +92,7 @@ final class MarkdownWindowController: NSWindowController, NSWindowDelegate, WKNa
         fileURL = url
         let cfg = WKWebViewConfiguration()
         cfg.preferences.setValue(true, forKey: "developerExtrasEnabled")
-        webView = WKWebView(frame: .zero, configuration: cfg)
+        webView = DropWebView(frame: .zero, configuration: cfg)
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1060, height: 780),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable, .unifiedTitleAndToolbar],
                               backing: .buffered, defer: false)
@@ -67,6 +105,8 @@ final class MarkdownWindowController: NSWindowController, NSWindowDelegate, WKNa
         cfg.userContentController.add(WeakHandler(self), name: "svs")
 
         webView.navigationDelegate = self
+        // Bırakılan dosyalar: Markdown/metin dosyaları yeni sekmede açılır (zaten açıksa o sekmeye gidilir).
+        webView.onDropFiles = { urls in urls.forEach { MarkdownWindowController.show($0) } }
         webView.pageZoom = zoom
         webView.setValue(false, forKey: "drawsBackground")
         window.contentView = webView
@@ -170,7 +210,14 @@ final class MarkdownWindowController: NSWindowController, NSWindowDelegate, WKNa
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        guard action.navigationType == .linkActivated, let url = action.request.url else {
+        guard let url = action.request.url else { decisionHandler(.allow); return }
+        // Görüntüleyici sayfasının dışına hiçbir şekilde gidilmez (ör. pencereye bırakılan başka tür dosya).
+        if action.navigationType != .linkActivated {
+            if url.isFileURL, let v = viewerURL, url.path != v.path {
+                decisionHandler(.cancel)
+                if MarkdownWindowController.canOpen(url) { MarkdownWindowController.show(url) }
+                return
+            }
             decisionHandler(.allow)
             return
         }
