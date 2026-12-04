@@ -65,7 +65,8 @@ final class Updater: ObservableObject {
         guard !checking else { return }
         checking = true
         defer { checking = false }
-        let url = URL(string: "https://raw.githubusercontent.com/\(config.repo)/main/\(config.plistPath)")!
+        // raw.githubusercontent.com dosyaları ~5 dk önbellekte tutar; sorgu parametresi her seferinde taze sürümü getirir.
+        let url = URL(string: "https://raw.githubusercontent.com/\(config.repo)/main/\(config.plistPath)?t=\(Int(Date().timeIntervalSince1970))")!
         var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
         req.setValue("SvS-Updater", forHTTPHeaderField: "User-Agent")
         do {

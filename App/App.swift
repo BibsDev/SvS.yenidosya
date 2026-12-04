@@ -223,7 +223,11 @@ struct StatusView: View {
                             Button("GitHub'da Gör") { NSWorkspace.shared.open(updater.repoURL) }
                         }
                     } else if let v = updater.latest {
-                        Text("Güncel (\(v)).").foregroundStyle(.secondary)
+                        Text("Güncel (\(v))").foregroundStyle(.secondary)
+                    }
+                    if let t = updater.lastCheck {
+                        Text("Son denetim: \(t.formatted(date: .omitted, time: .standard))")
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                     if let s = updater.status {
                         Text(s).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
