@@ -82,8 +82,39 @@ body.no-toc #toc { display: none; }
 /* Arama vurgusu */
 .markdown-body .task-list-item input { margin-right: .4em; }
 
+/* Mermaid: araçlar ve tam ekran görünüm */
+.markdown-body .mermaid-wrap { position: relative; margin: 0 0 16px; }
+.markdown-body .mermaid-tools {
+  position: absolute; top: 6px; right: 6px; display: flex; gap: 6px; z-index: 2;
+  opacity: 0; transition: opacity .15s;
+}
+.markdown-body .mermaid-wrap:hover .mermaid-tools { opacity: 1; }
+.markdown-body .mermaid-wrap.has-error .mermaid-tools { display: none; }
+.markdown-body .mm-btn, #mm-overlay .mm-bar button {
+  font: 12px -apple-system, sans-serif; padding: 3px 8px; border-radius: 6px; cursor: pointer;
+  border: 1px solid var(--border); background: var(--bg); color: var(--muted);
+}
+.markdown-body .mm-btn:hover, #mm-overlay .mm-bar button:hover { color: var(--accent); }
+.markdown-body pre.mermaid { cursor: default; }
+html.mm-open, html.mm-open body { overflow: hidden; }
+#mm-overlay { position: fixed; inset: 0; z-index: 1000; background: var(--bg); display: flex; flex-direction: column; }
+#mm-overlay .mm-bar {
+  display: flex; align-items: center; gap: 6px; padding: 8px 12px; flex-wrap: wrap;
+  border-bottom: 1px solid var(--border); background: var(--sidebar-bg);
+  font: 12px -apple-system, sans-serif; color: var(--muted);
+}
+#mm-overlay .mm-pct { min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; }
+#mm-overlay .mm-sep { width: 1px; height: 18px; background: var(--border); margin: 0 4px; }
+#mm-overlay .mm-hint { margin-left: auto; opacity: .8; }
+#mm-overlay .mm-close { font-size: 14px; padding: 2px 9px; }
+#mm-overlay .mm-stage { position: relative; flex: 1; overflow: hidden; cursor: grab; }
+#mm-overlay .mm-stage.grabbing { cursor: grabbing; }
+#mm-overlay .mm-canvas { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+#mm-overlay .mm-canvas svg { display: block; max-width: none !important; }
+#mm-overlay.capturing .mm-bar { visibility: hidden; }
+
 @media print {
   #toc { display: none !important; }
   .markdown-body { max-width: none; padding: 0; }
-  .code-tools, .heading-anchor { display: none !important; }
+  .code-tools, .mermaid-tools, .heading-anchor { display: none !important; }
 }

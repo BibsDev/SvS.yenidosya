@@ -29,20 +29,26 @@ Gizli Dosyaları Göster / Gizle
 - **Markdown ile Görüntüle** — Seçili `.md` dosyalarını görüntüleyicide açar (aşağıya bakın).
 - Menü simgeleri temaya uyar (koyu temada beyaz).
 
-## Markdown görüntüleyici
+## Markdown görüntüleyici ve düzenleyici
 
-`.md` dosyaları sağ tık → *Markdown ile Görüntüle*, *Birlikte Aç › SvS.yenidosya* ya da uygulamanın *Dosya › Aç…* menüsüyle açılır. Uygulama penceresindeki düğmeyle `.md` için varsayılan uygulama yapılabilir.
+`.md` (ve `.mmd` / `.mermaid`) dosyaları sağ tık → *Markdown ile Görüntüle*, *Birlikte Aç › SvS.yenidosya* ya da uygulamanın *Dosya › Aç…* menüsüyle açılır. Uygulama penceresindeki düğmeyle `.md` için varsayılan uygulama yapılabilir.
 
 - GitHub görünümü, açık / koyu / sistemle aynı tema
 - Yan panelde **içindekiler** (okunan başlık vurgulanır), başlık bağlantıları
 - Tablolar, görev listeleri, dipnotlar, tanım listeleri, emoji `:rocket:`, ==vurgu==, H~2~O, x^2^
 - Kod renklendirme (highlight.js) ve tek tıkla kopyalama
 - Matematik: `$…$`, `$$…$$` (KaTeX)
-- Diyagramlar: ` ```mermaid ` blokları
+- Diyagramlar: ` ```mermaid ` blokları ve `.mmd` dosyaları; tam ekran yakınlaştırma/kaydırma, PNG / SVG olarak kaydetme, kodu kopyalama
 - YAML ön bilgisi tablo olarak gösterilir
 - Dosya kaydedilince **canlı yenileme** (kaydırma konumu korunur)
-- Belgede arama (⌘F, ⌘G), yakınlaştırma (⌘+ / ⌘−), yazdır / PDF (⌘P), HTML olarak kaydet, düzenleyicide aç (⌘E)
+- Belgede arama (⌘F, ⌘G), yakınlaştırma (⌘+ / ⌘−), yazdır / PDF (⌘P), HTML olarak kaydet, başka uygulamada aç (⌥⌘E)
+- Satır sonlarını koru (⌥⌘L): boş satırsız alt alta yazılmış satırlar birleşmez
+- Pencereye sürüklenen dosyalar yeni sekmede açılır
 - Göreli resimler ve diğer `.md` dosyalarına bağlantılar çalışır; web bağlantıları tarayıcıda açılır
+- **Düzenleme (⌘E):** solda kaynak, sağda canlı önizleme; kaydet ⌘S
+  - Araç çubuğu: paragraf/başlık, kalın, italik, üstü çizili, biçimi temizle, listeler, bağlantı, alıntı, kod ve kod bloğu (dil seçimli), Mermaid şablonları, görsel, tablo (ekle, satır/sütun, hizala), özel karakterler, yatay çizgi, geri al/yinele, yazım denetimi ve harf dönüştürme
+  - Önizlemede tıklanan yer düzenleyicide bulunur; kaydırma iki tarafta eşleşir
+  - Listeler Enter ile sürer; dosya dışarıda değişirse haber verir
 - Güvenlik: belgedeki HTML'in betik çalıştırması ve ağa veri göndermesi engellenir; tüm kütüphaneler uygulamanın içindedir (internet gerekmez)
 
 ## Güncellemeler

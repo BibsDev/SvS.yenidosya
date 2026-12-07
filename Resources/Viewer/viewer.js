@@ -70,28 +70,56 @@
     }
   });
 
+  // Kaynak satır numaraları: önizlemede tıklanan yer düzenleyicide bulunsun, kaydırma eşleşsin.
+  md.core.ruler.push('svs_source_lines', (state) => {
+    const off = state.env.lineOffset || 0;
+    for (const t of state.tokens) {
+      if (t.map && t.nesting >= 0 && t.type !== 'inline') t.attrSet('data-line', String(t.map[0] + off));
+      if (t.type === 'inline' && t.map && t.children) {
+        let line = t.map[0] + off;
+        for (const c of t.children) {
+          if (c.type === 'softbreak' || c.type === 'hardbreak') { line++; c.meta = Object.assign(c.meta || {}, { line }); }
+        }
+      }
+    }
+  });
+  const lineAttr = (tok) => (tok.meta && tok.meta.line != null ? ` data-line="${tok.meta.line}"` : '');
+  md.renderer.rules.hardbreak = (tokens, idx) => `<br${lineAttr(tokens[idx])}>\n`;
+  md.renderer.rules.softbreak = (tokens, idx, options) => {
+    const a = lineAttr(tokens[idx]);
+    return options.breaks ? `<br${a}>\n` : (a ? `<span class="sb"${a}></span>\n` : '\n');
+  };
+
   // Kod blokları: mermaid diyagramı ya da dil etiketi + kopyala düğmesi.
   const defaultFence = md.renderer.rules.fence;
   md.renderer.rules.fence = (tokens, idx, options, env, self) => {
     const token = tokens[idx];
     const lang = (token.info || '').trim().split(/\s+/)[0].toLowerCase();
-    if (lang === 'mermaid') return `<pre class="mermaid">${escapeHtml(token.content)}</pre>\n`;
+    const dl = token.map ? ` data-line="${token.map[0] + (env.lineOffset || 0)}"` : '';
+    if (lang === 'mermaid') {
+      return `<div class="mermaid-wrap"${dl}><div class="mermaid-tools">` +
+        `<button class="mm-btn" type="button" data-act="zoom" title="Tam ekran, yakınlaştır/kaydır">⤢ Büyüt</button>` +
+        `<button class="mm-btn" type="button" data-act="png" title="PNG olarak kaydet">PNG</button>` +
+        `<button class="mm-btn" type="button" data-act="svg" title="SVG olarak kaydet">SVG</button>` +
+        `<button class="mm-btn" type="button" data-act="copy" title="Mermaid kodunu kopyala">Kodu Kopyala</button>` +
+        `</div><pre class="mermaid">${escapeHtml(token.content)}</pre></div>\n`;
+    }
     const html = defaultFence(tokens, idx, options, env, self);
     const label = lang ? `<span class="code-lang">${escapeHtml(lang)}</span>` : '';
-    return `<div class="code-wrap"><div class="code-tools">${label}<button class="copy-btn" type="button">Kopyala</button></div>${html}</div>`;
+    return `<div class="code-wrap"${dl}><div class="code-tools">${label}<button class="copy-btn" type="button">Kopyala</button></div>${html}</div>`;
   };
 
   // ---- Ön bilgi (YAML front matter) ---------------------------------------
   function splitFrontMatter(text) {
     const m = /^---[ \t]*\r?\n([\s\S]*?)\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/.exec(text);
-    if (!m) return { meta: null, body: text };
+    if (!m) return { meta: null, body: text, offset: 0 };
     const rows = [];
     for (const line of m[1].split(/\r?\n/)) {
       const kv = /^([A-Za-z0-9_\-ÇĞİÖŞÜçğıöşü ]+):\s*(.*)$/.exec(line);
       if (kv) rows.push([kv[1].trim(), kv[2].trim()]);
       else if (rows.length && line.trim()) rows[rows.length - 1][1] += ' ' + line.trim();
     }
-    return { meta: rows, body: text.slice(m[0].length) };
+    return { meta: rows, body: text.slice(m[0].length), offset: (m[0].match(/\n/g) || []).length };
   }
 
   // ---- Çizim --------------------------------------------------------------
@@ -105,20 +133,156 @@
     b.href = href;
   }
 
+  // Aynı kaynak tekrar çizilmesin (düzenlerken her tuşta yeniden çizim titremesin).
+  const mermaidCache = new Map();
+  let mermaidTheme = null;
   async function renderMermaid() {
     const nodes = Array.from(content.querySelectorAll('pre.mermaid'));
     if (!nodes.length || !window.mermaid) return;
-    mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: isDark() ? 'dark' : 'default' });
+    const theme = isDark() ? 'dark' : 'default';
+    if (theme !== mermaidTheme) {
+      mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme });
+      mermaidTheme = theme;
+    }
     for (const node of nodes) {
       const src = node.textContent;
-      try {
-        const { svg } = await mermaid.render(`svs-mermaid-${++mermaidSeq}`, src);
-        node.innerHTML = svg;
-      } catch (e) {
-        node.outerHTML = `<pre class="mermaid-error">Mermaid hatası: ${escapeHtml(String(e.message || e))}\n\n${escapeHtml(src)}</pre>`;
+      const wrap = node.closest('.mermaid-wrap');
+      if (wrap) wrap.dataset.src = src;
+      const key = theme + '\u0000' + src;
+      let svg = mermaidCache.get(key);
+      if (!svg) {
+        const id = `svs-mermaid-${++mermaidSeq}`;
+        try {
+          svg = (await mermaid.render(id, src)).svg;
+          mermaidCache.set(key, svg);
+          if (mermaidCache.size > 60) mermaidCache.delete(mermaidCache.keys().next().value);
+        } catch (e) {
+          for (const stray of [document.getElementById('d' + id), document.getElementById(id)]) {
+            if (stray && !content.contains(stray)) stray.remove();
+          }
+          if (wrap) wrap.classList.add('has-error');
+          node.outerHTML = `<pre class="mermaid-error">Mermaid hatası: ${escapeHtml(String(e.message || e))}\n\n${escapeHtml(src)}</pre>`;
+          continue;
+        }
       }
+      node.innerHTML = svg;
     }
   }
+
+  // ---- Mermaid: tam ekran görünüm, kaydırma/yakınlaştırma, dışa aktarma ----
+  let overlay = null;
+  const svgSource = (svg) => {
+    const clone = svg.cloneNode(true);
+    clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    clone.setAttribute('xmlns:xlink', 'http://www.w3.org/1999/xlink');
+    return '<?xml version="1.0" encoding="UTF-8"?>\n' + clone.outerHTML;
+  };
+  const diagramIndex = (wrap) => Array.from(content.querySelectorAll('.mermaid-wrap')).indexOf(wrap) + 1;
+
+  function openDiagram(wrap) {
+    closeDiagram();
+    const svg = wrap.querySelector('pre.mermaid svg');
+    if (!svg) return null;
+    const vb = svg.viewBox && svg.viewBox.baseVal;
+    const w = (vb && vb.width) || svg.getBoundingClientRect().width, h = (vb && vb.height) || svg.getBoundingClientRect().height;
+    const el = document.createElement('div');
+    el.id = 'mm-overlay';
+    el.innerHTML = `<div class="mm-bar">
+        <button type="button" data-z="out" title="Uzaklaştır (−)">−</button>
+        <span class="mm-pct">100%</span>
+        <button type="button" data-z="in" title="Yakınlaştır (+)">+</button>
+        <button type="button" data-z="fit" title="Sığdır (0)">Sığdır</button>
+        <button type="button" data-z="one" title="Gerçek boyut (1)">1:1</button>
+        <span class="mm-sep"></span>
+        <button type="button" data-z="png">PNG Kaydet</button>
+        <button type="button" data-z="svg">SVG Kaydet</button>
+        <button type="button" data-z="copy">Kodu Kopyala</button>
+        <span class="mm-hint">Sürükle: kaydır · ⌘/pinch + tekerlek: yakınlaştır · Esc: kapat</span>
+        <button type="button" data-z="close" class="mm-close" title="Kapat (Esc)">✕</button>
+      </div><div class="mm-stage"><div class="mm-canvas"></div></div>`;
+    const canvas = el.querySelector('.mm-canvas');
+    const copy = svg.cloneNode(true);
+    copy.removeAttribute('style');
+    copy.setAttribute('width', w); copy.setAttribute('height', h);
+    canvas.appendChild(copy);
+    document.body.appendChild(el);
+    document.documentElement.classList.add('mm-open');
+    const stage = el.querySelector('.mm-stage');
+    const st = { s: 1, x: 0, y: 0, w, h, wrap };
+    const apply = () => {
+      canvas.style.transform = `translate(${st.x}px, ${st.y}px) scale(${st.s})`;
+      el.querySelector('.mm-pct').textContent = Math.round(st.s * 100) + '%';
+    };
+    const zoomAt = (f, cx, cy) => {
+      const ns = Math.min(20, Math.max(0.05, st.s * f));
+      st.x = cx - (cx - st.x) * (ns / st.s); st.y = cy - (cy - st.y) * (ns / st.s); st.s = ns; apply();
+    };
+    st.fit = () => {
+      const W = stage.clientWidth, H = stage.clientHeight;
+      st.s = Math.min((W - 48) / w, (H - 48) / h, 4);
+      st.x = (W - w * st.s) / 2; st.y = (H - h * st.s) / 2; apply();
+    };
+    st.one = () => { const W = stage.clientWidth, H = stage.clientHeight; st.s = 1; st.x = (W - w) / 2; st.y = Math.max(24, (H - h) / 2); apply(); };
+    st.zoomCenter = (f) => zoomAt(f, stage.clientWidth / 2, stage.clientHeight / 2);
+    stage.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      if (e.ctrlKey || e.metaKey) zoomAt(Math.exp(-e.deltaY * 0.01), e.offsetX, e.offsetY);
+      else { st.x -= e.deltaX; st.y -= e.deltaY; apply(); }
+    }, { passive: false });
+    let drag = null;
+    stage.addEventListener('mousedown', (e) => { drag = { x: e.clientX - st.x, y: e.clientY - st.y }; stage.classList.add('grabbing'); });
+    window.addEventListener('mousemove', st.move = (e) => { if (drag) { st.x = e.clientX - drag.x; st.y = e.clientY - drag.y; apply(); } });
+    window.addEventListener('mouseup', st.up = () => { drag = null; stage.classList.remove('grabbing'); });
+    stage.addEventListener('dblclick', (e) => zoomAt(2, e.offsetX, e.offsetY));
+    el.querySelector('.mm-bar').addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      ({ in: () => st.zoomCenter(1.25), out: () => st.zoomCenter(0.8), fit: st.fit, one: st.one,
+         png: () => exportPng(false), svg: () => exportSvg(wrap), copy: () => copySource(wrap), close: closeDiagram })[b.dataset.z]();
+    });
+    overlay = { el, st };
+    st.fit();
+    return overlay;
+  }
+
+  function closeDiagram() {
+    if (!overlay) return;
+    window.removeEventListener('mousemove', overlay.st.move);
+    window.removeEventListener('mouseup', overlay.st.up);
+    overlay.el.remove();
+    overlay = null;
+    document.documentElement.classList.remove('mm-open');
+  }
+
+  function exportSvg(wrap) {
+    const svg = wrap.querySelector('pre.mermaid svg');
+    if (svg) post({ type: 'saveFile', name: `diyagram-${diagramIndex(wrap)}.svg`, data: svgSource(svg) });
+  }
+  function copySource(wrap) { post({ type: 'copy', text: wrap.dataset.src || '' }); }
+
+  // PNG: diyagram tam ekranda sığdırılır, Swift o bölgenin ekran görüntüsünü alır.
+  function exportPng(closeAfter) {
+    if (!overlay) return;
+    overlay.el.classList.add('capturing');
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const r = overlay.el.querySelector('.mm-canvas svg').getBoundingClientRect();
+      const x = Math.max(0, r.left - 16), y = Math.max(0, r.top - 16);
+      const w = Math.min(window.innerWidth, r.right + 16) - x, h = Math.min(window.innerHeight, r.bottom + 16) - y;
+      post({ type: 'snapshot', x, y, w, h, closeAfter, name: `diyagram-${diagramIndex(overlay.st.wrap)}.png` });
+    }));
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (!overlay) return;
+    const st = overlay.st;
+    if (e.key === 'Escape') closeDiagram();
+    else if (e.key === '+' || e.key === '=') st.zoomCenter(1.25);
+    else if (e.key === '-') st.zoomCenter(0.8);
+    else if (e.key === '0') st.fit();
+    else if (e.key === '1') st.one();
+    else return;
+    e.preventDefault();
+  });
+  window.addEventListener('resize', () => { if (overlay) overlay.st.fit(); });
 
   function buildToc(headings) {
     const list = document.getElementById('toc-list');
@@ -146,14 +310,14 @@
     const ratio = keepScroll ? window.scrollY / Math.max(1, document.body.scrollHeight - window.innerHeight) : 0;
     if (baseHref) setBase(baseHref);
 
-    const { meta, body } = splitFrontMatter(text);
+    const { meta, body, offset } = splitFrontMatter(text);
     const fm = document.getElementById('frontmatter');
     if (meta && meta.length) {
       fm.innerHTML = '<table>' + meta.map(([k, v]) => `<tr><td class="k">${escapeHtml(k)}</td><td>${escapeHtml(v)}</td></tr>`).join('') + '</table>';
       fm.hidden = false;
     } else { fm.hidden = true; fm.innerHTML = ''; }
 
-    const env = {};
+    const env = { lineOffset: offset };
     content.innerHTML = md.render(body, env);
     for (const h of content.querySelectorAll('h1[id],h2[id],h3[id],h4[id]')) {
       const a = document.createElement('a');
@@ -174,6 +338,17 @@
 
   // ---- Etkileşim ----------------------------------------------------------
   document.addEventListener('click', (e) => {
+    const mm = e.target.closest('.mm-btn');
+    if (mm) {
+      const wrap = mm.closest('.mermaid-wrap');
+      const act = mm.dataset.act;
+      if (act === 'zoom') openDiagram(wrap);
+      else if (act === 'svg') exportSvg(wrap);
+      else if (act === 'copy') { copySource(wrap); mm.textContent = 'Kopyalandı'; setTimeout(() => { mm.textContent = 'Kodu Kopyala'; }, 1200); }
+      else if (act === 'png') { if (openDiagram(wrap)) exportPng(true); }
+      return;
+    }
+    if (e.target.closest('#mm-overlay')) return;
     const copy = e.target.closest('.copy-btn');
     if (copy) {
       const code = copy.closest('.code-wrap').querySelector('pre code, pre');
@@ -187,7 +362,30 @@
       const id = decodeURIComponent(a.getAttribute('href').slice(1));
       const el = document.getElementById(id) || document.querySelector(`[name="${CSS.escape(id)}"]`);
       if (el) { e.preventDefault(); el.scrollIntoView({ behavior: 'smooth', block: 'start' }); history.replaceState(null, '', '#' + id); }
+      return;
     }
+    // Tıklanan yerin kaynak satırını bildir (düzenleme modunda imleç oraya gider).
+    if (e.target.closest('a, button, input, #toc')) return;
+    const sel = window.getSelection();
+    if (sel && !sel.isCollapsed) return;
+    const block = e.target.closest('[data-line]');
+    if (!block) return;
+    let line = Number(block.dataset.line), word = '';
+    const caret = document.caretRangeFromPoint && document.caretRangeFromPoint(e.clientX, e.clientY);
+    if (caret) {
+      for (const br of block.querySelectorAll('br[data-line], span.sb[data-line]')) {
+        if (br.compareDocumentPosition(caret.startContainer) & Node.DOCUMENT_POSITION_FOLLOWING) line = Number(br.dataset.line);
+      }
+      const node = caret.startContainer;
+      if (node.nodeType === Node.TEXT_NODE) {
+        const t = node.data, isW = (ch) => /[\p{L}\p{N}_]/u.test(ch);
+        let a = caret.startOffset, b = caret.startOffset;
+        while (a > 0 && isW(t[a - 1])) a--;
+        while (b < t.length && isW(t[b])) b++;
+        word = t.slice(a, b);
+      }
+    }
+    post({ type: 'clickLine', line, word });
   });
 
   // Görünen başlığı içindekilerde vurgula.
@@ -212,6 +410,28 @@
     render,
     setTheme(pref) { themePref = pref; applyTheme(); rerender(); },
     setTOC(show) { document.body.classList.toggle('no-toc', !show); },
+    // Tek satır sonlarını <br> yap (boş satırsız alt alta yazılmış satırlar birleşmesin).
+    setBreaks(on) { md.set({ breaks: !!on }); rerender(); },
+    // Düzenleyiciyle eşzamanlı kaydırma
+    closeDiagram() { closeDiagram(); },
+    snapshotDone() { if (overlay) overlay.el.classList.remove('capturing'); },
+    scrollToLine(line) {
+      let best = null, next = null;
+      for (const el of content.querySelectorAll('[data-line]')) {
+        const l = Number(el.dataset.line);
+        if (l <= line) { if (!best || l >= best.l) best = { l, el }; }
+        else if (!next || l < next.l) next = { l, el };
+      }
+      if (!best) { window.scrollTo(0, 0); return; }
+      const y = (el) => {
+        const r = el.getBoundingClientRect();
+        return (el.tagName === 'BR' || el.classList.contains('sb') ? r.bottom : r.top) + window.scrollY;
+      };
+      let target = y(best.el);
+      if (next && next.l > best.l) target += (y(next.el) - target) * (line - best.l) / (next.l - best.l);
+      window.scrollTo(0, Math.max(0, target - 12));
+    },
+    scrollToRatio(r) { window.scrollTo(0, r * Math.max(0, document.documentElement.scrollHeight - window.innerHeight)); },
     html() {   // HTML olarak dışa aktarma için çizilmiş içerik
       return { body: content.innerHTML, frontmatter: document.getElementById('frontmatter').hidden ? '' : document.getElementById('frontmatter').innerHTML, dark: isDark() };
     }

@@ -171,7 +171,7 @@ final class FinderSync: FIFinderSync {
 
     // MARK: Markdown görüntüleyici
 
-    static let markdownExtensions: Set<String> = ["md", "markdown", "mdown", "mkd", "mkdn", "mdx"]
+    static let markdownExtensions: Set<String> = ["md", "markdown", "mdown", "mkd", "mkdn", "mdx", "mmd", "mermaid"]
 
     static func selectedMarkdown() -> [URL] {
         (FIFinderSyncController.default().selectedItemURLs() ?? [])

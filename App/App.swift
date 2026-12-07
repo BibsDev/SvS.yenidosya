@@ -54,6 +54,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        for w in MarkdownWindowController.open where !w.confirmClose() { return .terminateCancel }
+        return .terminateNow
+    }
+
     // MARK: Pencereler
 
     @objc func showStatus(_ sender: Any?) {
@@ -71,9 +76,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc func openDocument(_ sender: Any?) {
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [Self.markdownType, .plainText]
+        panel.allowedContentTypes = [Self.markdownType, .plainText] + ["mmd", "mermaid"].compactMap { UTType(filenameExtension: $0) }
         panel.allowsMultipleSelection = true
-        panel.message = "Görüntülenecek Markdown dosyalarını seçin"
+        panel.message = "Görüntülenecek Markdown / Mermaid dosyalarını seçin"
         guard panel.runModal() == .OK else { return }
         panel.urls.forEach { MarkdownWindowController.show($0) }
     }
@@ -116,22 +121,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         add(file, "Aç…", #selector(openDocument(_:)), "o")
         file.addItem(.separator())
         add(file, "Kapat", #selector(NSWindow.performClose(_:)), "w")
-        add(file, "Düzenleyicide Aç", #selector(MarkdownWindowController.openInEditor(_:)), "e")
+        add(file, "Kaydet", #selector(MarkdownWindowController.saveDocument(_:)), "s")
+        file.addItem(.separator())
+        add(file, "Düzenle", #selector(MarkdownWindowController.toggleEditing(_:)), "e")
+        add(file, "Başka Uygulamada Aç", #selector(MarkdownWindowController.openInEditor(_:)), "e", [.command, .option])
         add(file, "Finder'da Göster", #selector(MarkdownWindowController.revealInFinder(_:)), "r", [.command, .shift])
         file.addItem(.separator())
         add(file, "HTML Olarak Kaydet…", #selector(MarkdownWindowController.exportHTML(_:)), "s", [.command, .shift])
         add(file, "Yazdır / PDF…", #selector(MarkdownWindowController.printDocument(_:)), "p")
 
         let edit = submenu("Düzen")
+        add(edit, "Geri Al", Selector(("undo:")), "z")
+        add(edit, "Yinele", Selector(("redo:")), "z", [.command, .shift])
+        edit.addItem(.separator())
+        add(edit, "Kes", #selector(NSText.cut(_:)), "x")
         add(edit, "Kopyala", #selector(NSText.copy(_:)), "c")
+        add(edit, "Yapıştır", #selector(NSText.paste(_:)), "v")
         add(edit, "Tümünü Seç", #selector(NSText.selectAll(_:)), "a")
         edit.addItem(.separator())
         add(edit, "Bul…", #selector(MarkdownWindowController.performFindPanelAction(_:)), "f", tag: 1)
         add(edit, "Sonrakini Bul", #selector(MarkdownWindowController.performFindPanelAction(_:)), "g", tag: 2)
         add(edit, "Öncekini Bul", #selector(MarkdownWindowController.performFindPanelAction(_:)), "g", [.command, .shift], tag: 3)
 
+        let format = MarkdownWindowController.formatMenu()
+        let formatItem = NSMenuItem(title: "Biçim", action: nil, keyEquivalent: "")
+        formatItem.submenu = format
+        main.addItem(formatItem)
+
         let view = submenu("Görünüm")
         add(view, "İçindekiler", #selector(MarkdownWindowController.toggleTOC(_:)), "s", [.command, .option])
+        add(view, "Satır Sonlarını Koru", #selector(MarkdownWindowController.toggleBreaks(_:)), "l", [.command, .option])
         view.addItem(.separator())
         add(view, "Büyüt", #selector(MarkdownWindowController.zoomIn(_:)), "+")
         add(view, "Küçült", #selector(MarkdownWindowController.zoomOut(_:)), "-")
