@@ -15,6 +15,21 @@ private final class WeakHandler: NSObject, WKScriptMessageHandler {
 /// bunun yerine görüntüleyicide açılsın.
 final class DropWebView: WKWebView {
     var onDropFiles: (([URL]) -> Void)?
+    /// Sıkıştırma (pinch) ve ⌘+tekerlek: (çarpan, görünümdeki nokta)
+    var onZoomGesture: ((Double, NSPoint) -> Void)?
+
+    override func magnify(with event: NSEvent) {
+        guard let cb = onZoomGesture else { return super.magnify(with: event) }
+        cb(1 + Double(event.magnification), convert(event.locationInWindow, from: nil))
+    }
+    override func scrollWheel(with event: NSEvent) {
+        if event.modifierFlags.contains(.command), let cb = onZoomGesture, event.scrollingDeltaY != 0 {
+            let d = Double(event.scrollingDeltaY) * (event.hasPreciseScrollingDeltas ? 0.005 : 0.05)
+            cb(exp(d), convert(event.locationInWindow, from: nil))
+            return
+        }
+        super.scrollWheel(with: event)
+    }
 
     private func files(_ info: NSDraggingInfo) -> [URL] {
         let urls = info.draggingPasteboard.readObjects(forClasses: [NSURL.self],
@@ -64,7 +79,8 @@ final class MarkdownWindowController: NSWindowController, NSWindowDelegate, WKNa
     private(set) var editing = false
     private var savedText = ""                 // diskteki son bilinen içerik
     private var editRenderPending = false
-    private var syncSuppressed = false         // önizlemeden gelen atlama sırasında kaydırma eşlemesi yapma
+    private var syncSuppressed = false
+    private var overlayOpen = false            // Mermaid tam ekran görünümü açık mı         // önizlemeden gelen atlama sırasında kaydırma eşlemesi yapma
     private weak var editItem: NSToolbarItem?
     private static let editorFont = NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)
     private static let editorBold = NSFont.monospacedSystemFont(ofSize: 13, weight: .bold)
@@ -133,6 +149,7 @@ final class MarkdownWindowController: NSWindowController, NSWindowDelegate, WKNa
         webView.navigationDelegate = self
         // Bırakılan dosyalar: Markdown/metin dosyaları yeni sekmede açılır (zaten açıksa o sekmeye gidilir).
         webView.onDropFiles = { urls in urls.forEach { MarkdownWindowController.show($0) } }
+        webView.onZoomGesture = { [weak self] f, p in self?.zoomBy(f, at: p) }
         webView.pageZoom = zoom
         webView.setValue(false, forKey: "drawsBackground")
         split.isVertical = true
@@ -238,6 +255,8 @@ final class MarkdownWindowController: NSWindowController, NSWindowDelegate, WKNa
         case "clickLine":
             guard editing, let line = body["line"] as? Int else { return }
             revealLine(isMermaidFile ? max(0, line - 1) : line, word: body["word"] as? String ?? "")
+        case "overlay":
+            overlayOpen = body["open"] as? Bool ?? false
         case "saveFile":
             guard let name = body["name"] as? String, let data = body["data"] as? String, let w = window else { return }
             let panel = NSSavePanel()
@@ -288,10 +307,50 @@ final class MarkdownWindowController: NSWindowController, NSWindowDelegate, WKNa
         showTOC.toggle()
         webView.evaluateJavaScript("SvS.setTOC(\(showTOC))")
     }
-    @objc func zoomIn(_ sender: Any?) { setZoom(min(zoom + 0.1, 3)) }
-    @objc func zoomOut(_ sender: Any?) { setZoom(max(zoom - 0.1, 0.5)) }
-    @objc func zoomReset(_ sender: Any?) { setZoom(1) }
-    private func setZoom(_ z: Double) { zoom = (z * 10).rounded() / 10; webView.pageZoom = zoom }
+    // Yakınlaştırma imlecin altındaki içeriği yerinde tutar (imleç pencere dışındaysa ortayı).
+    @objc func zoomIn(_ sender: Any?) { zoomStep(+0.1) }
+    @objc func zoomOut(_ sender: Any?) { zoomStep(-0.1) }
+    @objc func zoomReset(_ sender: Any?) {
+        if overlayOpen { webView.evaluateJavaScript("SvS.overlayFit()"); return }
+        setZoomAnchored(1, at: nil)
+    }
+
+    private func zoomStep(_ delta: Double) {
+        if overlayOpen { zoomBy(delta > 0 ? 1.25 : 0.8, at: mouseInWebView()); return }
+        setZoomAnchored(((zoom + delta) * 10).rounded() / 10, at: nil)
+    }
+
+    fileprivate func zoomBy(_ factor: Double, at point: NSPoint?) {
+        if overlayOpen {
+            let c = point.map(cssPoint) ?? CGPoint(x: -1, y: -1)
+            webView.evaluateJavaScript("SvS.overlayZoom(\(factor), \(c.x), \(c.y))")
+            return
+        }
+        setZoomAnchored(((zoom * factor) * 100).rounded() / 100, at: point)
+    }
+
+    private func mouseInWebView() -> NSPoint? {
+        guard let w = window else { return nil }
+        let p = webView.convert(w.mouseLocationOutsideOfEventStream, from: nil)
+        return webView.isHidden || !webView.bounds.contains(p) ? nil : p
+    }
+
+    /// Görünüm noktası → sayfanın CSS piksel koordinatı (sol üst köşeye göre).
+    private func cssPoint(_ p: NSPoint) -> CGPoint {
+        let y = webView.isFlipped ? p.y : webView.bounds.height - p.y
+        return CGPoint(x: p.x / webView.pageZoom, y: y / webView.pageZoom)
+    }
+
+    private func setZoomAnchored(_ z: Double, at point: NSPoint?) {
+        let nz = min(3, max(0.5, z)), old = webView.pageZoom
+        guard abs(nz - old) > 0.001 else { return }
+        let p = point ?? mouseInWebView() ?? NSPoint(x: webView.bounds.midX, y: webView.bounds.midY)
+        let c = cssPoint(p)
+        webView.evaluateJavaScript("SvS.zoomAnchor(\(c.x), \(c.y))")
+        zoom = nz
+        webView.pageZoom = nz
+        webView.evaluateJavaScript("SvS.zoomRestore(\(old / nz))")
+    }
 
     @objc func setThemeAction(_ sender: NSMenuItem) {
         theme = ["auto", "light", "dark"][max(0, min(2, sender.tag))]

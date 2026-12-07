@@ -111,7 +111,18 @@ html.mm-open, html.mm-open body { overflow: hidden; }
 #mm-overlay .mm-stage.grabbing { cursor: grabbing; }
 #mm-overlay .mm-canvas { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 #mm-overlay .mm-canvas svg { display: block; max-width: none !important; }
-#mm-overlay.capturing .mm-bar { visibility: hidden; }
+#mm-overlay.capturing .mm-bar, #mm-overlay.capturing .mm-mini { visibility: hidden; }
+#mm-overlay .mm-mini {
+  position: absolute; right: 16px; bottom: 16px; z-index: 3; overflow: hidden; cursor: crosshair;
+  background: var(--sidebar-bg); border: 1px solid var(--border); border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, .25); transition: opacity .2s;
+}
+#mm-overlay .mm-mini.hidden { opacity: 0; pointer-events: none; }
+#mm-overlay .mm-mini svg { display: block; max-width: none !important; pointer-events: none; }
+#mm-overlay .mm-view {
+  position: absolute; box-sizing: border-box; pointer-events: none;
+  border: 2px solid var(--accent); background: var(--active-bg); border-radius: 3px;
+}
 
 @media print {
   #toc { display: none !important; }

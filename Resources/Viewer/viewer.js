@@ -197,22 +197,51 @@
         <button type="button" data-z="png">PNG Kaydet</button>
         <button type="button" data-z="svg">SVG Kaydet</button>
         <button type="button" data-z="copy">Kodu Kopyala</button>
-        <span class="mm-hint">Sürükle: kaydır · ⌘/pinch + tekerlek: yakınlaştır · Esc: kapat</span>
+        <button type="button" data-z="mini" title="Küçük haritayı göster/gizle (M)">Harita</button>
+        <span class="mm-hint">Sürükle: kaydır · ⌘/pinch + tekerlek: yakınlaştır · M: harita · Esc: kapat</span>
         <button type="button" data-z="close" class="mm-close" title="Kapat (Esc)">✕</button>
-      </div><div class="mm-stage"><div class="mm-canvas"></div></div>`;
+      </div><div class="mm-stage"><div class="mm-canvas"></div>
+        <div class="mm-mini hidden" title="Haritada tıkla/sürükle: o bölgeye git"><div class="mm-view"></div></div></div>`;
     const canvas = el.querySelector('.mm-canvas');
     const copy = svg.cloneNode(true);
     copy.removeAttribute('style');
     copy.setAttribute('width', w); copy.setAttribute('height', h);
     canvas.appendChild(copy);
+    // Küçük harita: bütün diyagram + görünen bölgenin çerçevesi
+    const mini = el.querySelector('.mm-mini'), view = el.querySelector('.mm-view');
+    const ms = Math.min(220 / w, 160 / h);
+    mini.style.width = (w * ms) + 'px'; mini.style.height = (h * ms) + 'px';
+    const thumb = svg.cloneNode(true);
+    thumb.removeAttribute('style');
+    thumb.setAttribute('width', w * ms); thumb.setAttribute('height', h * ms);
+    mini.insertBefore(thumb, view);
     document.body.appendChild(el);
     document.documentElement.classList.add('mm-open');
     const stage = el.querySelector('.mm-stage');
-    const st = { s: 1, x: 0, y: 0, w, h, wrap };
+    const st = { s: 1, x: 0, y: 0, w, h, wrap, miniPref: null };
     const apply = () => {
       canvas.style.transform = `translate(${st.x}px, ${st.y}px) scale(${st.s})`;
       el.querySelector('.mm-pct').textContent = Math.round(st.s * 100) + '%';
+      // Görünen bölge (diyagram koordinatlarında)
+      const W = stage.clientWidth, H = stage.clientHeight;
+      const vx = -st.x / st.s, vy = -st.y / st.s, vw = W / st.s, vh = H / st.s;
+      const fits = vx <= 1 && vy <= 1 && vx + vw >= w - 1 && vy + vh >= h - 1;
+      mini.classList.toggle('hidden', st.miniPref === null ? fits : !st.miniPref);
+      const x0 = Math.max(0, vx), y0 = Math.max(0, vy), x1 = Math.min(w, vx + vw), y1 = Math.min(h, vy + vh);
+      view.style.display = x1 > x0 && y1 > y0 ? '' : 'none';
+      view.style.left = (x0 * ms) + 'px'; view.style.top = (y0 * ms) + 'px';
+      view.style.width = Math.max(6, (x1 - x0) * ms) + 'px'; view.style.height = Math.max(6, (y1 - y0) * ms) + 'px';
     };
+    // Haritada tıklanan noktayı ekranın ortasına getir
+    let miniDrag = false;
+    const goMini = (e) => {
+      const r = mini.getBoundingClientRect();
+      const dx = Math.min(w, Math.max(0, (e.clientX - r.left) / ms)), dy = Math.min(h, Math.max(0, (e.clientY - r.top) / ms));
+      st.x = stage.clientWidth / 2 - dx * st.s; st.y = stage.clientHeight / 2 - dy * st.s; apply();
+    };
+    mini.addEventListener('mousedown', (e) => { e.stopPropagation(); e.preventDefault(); miniDrag = true; goMini(e); });
+    mini.addEventListener('dblclick', (e) => e.stopPropagation());
+    mini.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
     const zoomAt = (f, cx, cy) => {
       const ns = Math.min(20, Math.max(0.05, st.s * f));
       st.x = cx - (cx - st.x) * (ns / st.s); st.y = cy - (cy - st.y) * (ns / st.s); st.s = ns; apply();
@@ -231,16 +260,28 @@
     }, { passive: false });
     let drag = null;
     stage.addEventListener('mousedown', (e) => { drag = { x: e.clientX - st.x, y: e.clientY - st.y }; stage.classList.add('grabbing'); });
-    window.addEventListener('mousemove', st.move = (e) => { if (drag) { st.x = e.clientX - drag.x; st.y = e.clientY - drag.y; apply(); } });
-    window.addEventListener('mouseup', st.up = () => { drag = null; stage.classList.remove('grabbing'); });
+    window.addEventListener('mousemove', st.move = (e) => {
+      if (miniDrag) goMini(e);
+      else if (drag) { st.x = e.clientX - drag.x; st.y = e.clientY - drag.y; apply(); }
+    });
+    window.addEventListener('mouseup', st.up = () => { drag = null; miniDrag = false; stage.classList.remove('grabbing'); });
+    st.toggleMini = () => { st.miniPref = mini.classList.contains('hidden'); apply(); };
     stage.addEventListener('dblclick', (e) => zoomAt(2, e.offsetX, e.offsetY));
     el.querySelector('.mm-bar').addEventListener('click', (e) => {
       const b = e.target.closest('button'); if (!b) return;
       ({ in: () => st.zoomCenter(1.25), out: () => st.zoomCenter(0.8), fit: st.fit, one: st.one,
-         png: () => exportPng(false), svg: () => exportSvg(wrap), copy: () => copySource(wrap), close: closeDiagram })[b.dataset.z]();
+         png: () => exportPng(false), svg: () => exportSvg(wrap), copy: () => copySource(wrap), mini: st.toggleMini,
+         close: closeDiagram })[b.dataset.z]();
     });
+    st.zoomAt = zoomAt;
+    st.mouse = null;
+    stage.addEventListener('mousemove', (e) => { const r = stage.getBoundingClientRect(); st.mouse = { x: e.clientX - r.left, y: e.clientY - r.top }; });
+    stage.addEventListener('mouseleave', () => { st.mouse = null; });
+    // Klavyeyle yakınlaştırma: imleç diyagramın üzerindeyse onun etrafında
+    st.zoomKey = (f) => (st.mouse ? zoomAt(f, st.mouse.x, st.mouse.y) : st.zoomCenter(f));
     overlay = { el, st };
     st.fit();
+    post({ type: 'overlay', open: true });
     return overlay;
   }
 
@@ -251,6 +292,7 @@
     overlay.el.remove();
     overlay = null;
     document.documentElement.classList.remove('mm-open');
+    post({ type: 'overlay', open: false });
   }
 
   function exportSvg(wrap) {
@@ -275,10 +317,12 @@
     if (!overlay) return;
     const st = overlay.st;
     if (e.key === 'Escape') closeDiagram();
-    else if (e.key === '+' || e.key === '=') st.zoomCenter(1.25);
-    else if (e.key === '-') st.zoomCenter(0.8);
+    else if (e.metaKey) return;   // ⌘+/⌘− Swift tarafında işlenir
+    else if (e.key === '+' || e.key === '=') st.zoomKey(1.25);
+    else if (e.key === '-') st.zoomKey(0.8);
     else if (e.key === '0') st.fit();
     else if (e.key === '1') st.one();
+    else if (e.key === 'm' || e.key === 'M') st.toggleMini();
     else return;
     e.preventDefault();
   });
@@ -405,6 +449,8 @@
   }
   window.addEventListener('scroll', () => { clearTimeout(spyTimer); spyTimer = setTimeout(spy, 60); }, { passive: true });
 
+  let zoomAnchorState = null;
+
   // ---- Swift'e açılan arayüz ----------------------------------------------
   window.SvS = {
     render,
@@ -414,6 +460,46 @@
     setBreaks(on) { md.set({ breaks: !!on }); rerender(); },
     // Düzenleyiciyle eşzamanlı kaydırma
     closeDiagram() { closeDiagram(); },
+    // Tam ekran diyagramda yakınlaştırma (x,y: sayfa koordinatı; <0 ise orta)
+    overlayZoom(f, x, y) {
+      if (!overlay) return false;
+      const st = overlay.st, r = overlay.el.querySelector('.mm-stage').getBoundingClientRect();
+      if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) st.zoomAt(f, x - r.left, y - r.top);
+      else st.zoomCenter(f);
+      return true;
+    },
+    overlayFit() { if (overlay) overlay.st.fit(); },
+    // Sayfa yakınlaştırması: imlecin altındaki metin yerinde kalsın
+    zoomAnchor(x, y) {
+      let range = null, rect = null;
+      const c = document.caretRangeFromPoint && document.caretRangeFromPoint(x, y);
+      if (c && c.startContainer.nodeType === Node.TEXT_NODE && c.startContainer.length > 0) {
+        const n = c.startContainer, o = Math.min(c.startOffset, n.length - 1);
+        range = document.createRange(); range.setStart(n, o); range.setEnd(n, o + 1);
+        rect = range.getBoundingClientRect();
+        if (!rect.width && !rect.height) { range = null; rect = null; }
+      }
+      let el = null;
+      if (!range) {
+        // Boşluktaysa: o yükseklikteki (ya da üstündeki en yakın) blok
+        for (const b of content.querySelectorAll('[data-line]')) {
+          if (b.tagName === 'BR' || b.classList.contains('sb')) continue;
+          const r = b.getBoundingClientRect();
+          if (r.top <= y) el = b; else break;
+        }
+        el = el || document.elementFromPoint(x, y) || content;
+        rect = el.getBoundingClientRect();
+      }
+      zoomAnchorState = { range, el, dx: x - rect.left, dy: y - rect.top, x, y };
+    },
+    zoomRestore(ratio) {
+      const a = zoomAnchorState;
+      zoomAnchorState = null;
+      if (!a) return;
+      let r = a.range ? a.range.getBoundingClientRect() : a.el.getBoundingClientRect();
+      if (a.range && !r.width && !r.height && a.range.startContainer.parentElement) r = a.range.startContainer.parentElement.getBoundingClientRect();
+      window.scrollBy(r.left + a.dx - a.x * ratio, r.top + a.dy - a.y * ratio);
+    },
     snapshotDone() { if (overlay) overlay.el.classList.remove('capturing'); },
     scrollToLine(line) {
       let best = null, next = null;

@@ -38,10 +38,10 @@ Gizli Dosyaları Göster / Gizle
 - Tablolar, görev listeleri, dipnotlar, tanım listeleri, emoji `:rocket:`, ==vurgu==, H~2~O, x^2^
 - Kod renklendirme (highlight.js) ve tek tıkla kopyalama
 - Matematik: `$…$`, `$$…$$` (KaTeX)
-- Diyagramlar: ` ```mermaid ` blokları ve `.mmd` dosyaları; tam ekran yakınlaştırma/kaydırma, PNG / SVG olarak kaydetme, kodu kopyalama
+- Diyagramlar: ` ```mermaid ` blokları ve `.mmd` dosyaları; tam ekran yakınlaştırma/kaydırma (imlece göre), küçük harita, PNG / SVG olarak kaydetme, kodu kopyalama
 - YAML ön bilgisi tablo olarak gösterilir
 - Dosya kaydedilince **canlı yenileme** (kaydırma konumu korunur)
-- Belgede arama (⌘F, ⌘G), yakınlaştırma (⌘+ / ⌘−), yazdır / PDF (⌘P), HTML olarak kaydet, başka uygulamada aç (⌥⌘E)
+- Belgede arama (⌘F, ⌘G), yakınlaştırma (⌘+ / ⌘−, ⌘ + tekerlek, iki parmakla sıkıştırma — imlecin altındaki içerik yerinde kalır), yazdır / PDF (⌘P), HTML olarak kaydet, başka uygulamada aç (⌥⌘E)
 - Satır sonlarını koru (⌥⌘L): boş satırsız alt alta yazılmış satırlar birleşmez
 - Pencereye sürüklenen dosyalar yeni sekmede açılır
 - Göreli resimler ve diğer `.md` dosyalarına bağlantılar çalışır; web bağlantıları tarayıcıda açılır
